@@ -1,0 +1,101 @@
+// Prisma schema for RepairFlow
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  STAFF
+  TECHNICIAN
+}
+
+enum JobStatus {
+  PENDING
+  SCHEDULED
+  IN_PROGRESS
+  WAITING_FOR_PARTS
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id           String      @id @default(cuid())
+  name         String
+  email        String      @unique
+  passwordHash String
+  role         Role        @default(TECHNICIAN)
+  phone        String?
+  isActive     Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  assignedJobs RepairJob[] @relation("AssignedTechnician")
+  visits       Visit[]
+
+  @@index([role])
+  @@index([email])
+}
+
+model Customer {
+  id        String      @id @default(cuid())
+  name      String
+  phone     String
+  address   String
+  notes     String?     @db.Text
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  repairJobs RepairJob[]
+
+  @@index([phone])
+  @@index([name])
+}
+
+model RepairJob {
+  id                 String     @id @default(cuid())
+  jobNumber          String     @unique
+  customerId         String
+  technicianId       String?
+  applianceType      String
+  problemDescription String     @db.Text
+  preferredVisitDate DateTime?
+  status             JobStatus  @default(PENDING)
+  notes              String?    @db.Text
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  technician User?    @relation("AssignedTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
+  visits     Visit[]
+
+  @@index([customerId])
+  @@index([technicianId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Visit {
+  id                 String    @id @default(cuid())
+  repairJobId        String
+  technicianId       String
+  visitedAt          DateTime  @default(now())
+  diagnosis          String    @db.Text
+  workPerformed      String    @db.Text
+  componentsReplaced String?   @db.Text
+  notes              String?   @db.Text
+  outcome            String    @db.Text
+  createdAt          DateTime  @default(now())
+
+  repairJob  RepairJob @relation(fields: [repairJobId], references: [id], onDelete: Restrict)
+  technician User      @relation(fields: [technicianId], references: [id], onDelete: Restrict)
+
+  @@index([repairJobId])
+  @@index([technicianId])
+  @@index([visitedAt])
+}
