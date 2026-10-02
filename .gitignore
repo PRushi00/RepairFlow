@@ -33,3 +33,5 @@ yarn-error.log*
 .DS_Store
 *.pem
 Thumbs.db
+tsconfig.tsbuildinfo
+.db_data/

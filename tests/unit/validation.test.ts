@@ -100,15 +100,61 @@ describe('Zod Validation Schemas', () => {
       expect(res.success).toBe(true);
     });
 
-    it('rejects visit missing outcome or diagnosis', () => {
+    it('rejects visit missing outcome or diagnosis for non-draft visit', () => {
       const invalid = {
         repairJobId: 'job_123',
         diagnosis: '',
         workPerformed: 'Looked at machine',
         outcome: '',
+        isDraft: false,
       };
       const res = VisitCreateSchema.safeParse(invalid);
       expect(res.success).toBe(false);
+    });
+
+    it('allows draft visit with only diagnosis entered', () => {
+      const draft = {
+        repairJobId: 'job_123',
+        diagnosis: 'Compressor humming loudly, pending pressure gauge check',
+        isDraft: true,
+      };
+      const res = VisitCreateSchema.safeParse(draft);
+      expect(res.success).toBe(true);
+      if (res.success) {
+        expect(res.data.isDraft).toBe(true);
+        expect(res.data.workPerformed).toBeUndefined();
+        expect(res.data.outcome).toBeUndefined();
+      }
+    });
+
+    it('rejects draft visit if diagnosis is completely empty', () => {
+      const draft = {
+        repairJobId: 'job_123',
+        diagnosis: '',
+        isDraft: true,
+      };
+      const res = VisitCreateSchema.safeParse(draft);
+      expect(res.success).toBe(false);
+    });
+  });
+
+  describe('Scheduled Visit & Follow-up in RepairJob Schema', () => {
+    it('accepts scheduledDate, scheduledTime, and followUpDate in RepairJobCreateSchema', () => {
+      const valid = {
+        customerId: 'cust_123',
+        applianceType: 'Refrigerator',
+        problemDescription: 'Cooling compartment warm',
+        scheduledDate: '2026-10-05T09:00:00.000Z',
+        scheduledTime: '10:00 AM',
+        followUpDate: '2026-10-10T12:00:00.000Z',
+      };
+      const res = RepairJobCreateSchema.safeParse(valid);
+      expect(res.success).toBe(true);
+      if (res.success) {
+        expect(res.data.scheduledDate).toBeInstanceOf(Date);
+        expect(res.data.scheduledTime).toBe('10:00 AM');
+        expect(res.data.followUpDate).toBeInstanceOf(Date);
+      }
     });
   });
 });

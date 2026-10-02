@@ -7,6 +7,9 @@ import { AppLayout } from '@/components/AppLayout';
 import { Pagination } from '@/components/Pagination';
 import { Users, UserPlus, Search, Phone, MapPin, Wrench } from 'lucide-react';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 interface CustomersPageProps {
   searchParams: Promise<{
     search?: string;
@@ -45,7 +48,12 @@ export default async function CustomersPage({ searchParams }: CustomersPageProps
         </div>
 
         {isStaffOrOwner && (
-          <Link href="/customers/new" className="btn-primary self-start sm:self-auto">
+          <Link
+            href="/customers/new"
+            prefetch={false}
+            className="btn-primary shrink-0 self-start sm:self-auto"
+            data-testid="add-customer-btn"
+          >
             <UserPlus className="w-4 h-4" />
             Add Customer
           </Link>
@@ -90,11 +98,26 @@ export default async function CustomersPage({ searchParams }: CustomersPageProps
                 : 'No customer records have been created in the system yet.'}
             </p>
             {isStaffOrOwner && (
-              <div className="mt-6">
-                <Link href="/customers/new" className="btn-primary">
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                <Link
+                  href="/customers/new"
+                  prefetch={false}
+                  className="btn-primary"
+                  data-testid="empty-add-customer-btn"
+                >
                   <UserPlus className="w-4 h-4" />
-                  Create First Customer
+                  {search ? 'Add Customer' : 'Create First Customer'}
                 </Link>
+                {search && (
+                  <Link
+                    href="/customers"
+                    prefetch={false}
+                    className="btn-secondary"
+                    data-testid="clear-search-btn"
+                  >
+                    Clear Search
+                  </Link>
+                )}
               </div>
             )}
           </div>

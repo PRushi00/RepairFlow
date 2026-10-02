@@ -39,6 +39,9 @@ function NewJobForm() {
     applianceType: 'Washing Machine',
     problemDescription: '',
     preferredVisitDate: '',
+    scheduledDate: '',
+    scheduledTime: '',
+    followUpDate: '',
     notes: '',
   });
 
@@ -115,6 +118,9 @@ function NewJobForm() {
         applianceType: formData.applianceType,
         problemDescription: formData.problemDescription,
         preferredVisitDate: formData.preferredVisitDate ? new Date(formData.preferredVisitDate).toISOString() : null,
+        scheduledDate: formData.scheduledDate ? new Date(formData.scheduledDate).toISOString() : null,
+        scheduledTime: formData.scheduledTime.trim() || null,
+        followUpDate: formData.followUpDate ? new Date(formData.followUpDate).toISOString() : null,
         notes: formData.notes || null,
       };
 
@@ -234,7 +240,7 @@ function NewJobForm() {
 
               <div>
                 <label htmlFor="preferredVisitDate" className="form-label">
-                  Preferred Visit Date & Time (Optional)
+                  Customer Preferred Window (Optional)
                 </label>
                 <input
                   id="preferredVisitDate"
@@ -244,6 +250,49 @@ function NewJobForm() {
                     setFormData({ ...formData, preferredVisitDate: e.target.value })
                   }
                   className="form-input"
+                />
+              </div>
+            </div>
+
+            {/* Confirmed Schedule & Follow-up */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
+              <div>
+                <label htmlFor="scheduledDate" className="form-label text-xs font-semibold">
+                  Scheduled Visit Date
+                </label>
+                <input
+                  id="scheduledDate"
+                  type="date"
+                  value={formData.scheduledDate}
+                  onChange={(e) => setFormData({ ...formData, scheduledDate: e.target.value })}
+                  className="form-input bg-white text-xs"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="scheduledTime" className="form-label text-xs font-semibold">
+                  Scheduled Time Slot
+                </label>
+                <input
+                  id="scheduledTime"
+                  type="text"
+                  placeholder="e.g. 09:00 AM or 02:30 PM"
+                  value={formData.scheduledTime}
+                  onChange={(e) => setFormData({ ...formData, scheduledTime: e.target.value })}
+                  className="form-input bg-white text-xs"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="followUpDate" className="form-label text-xs font-semibold">
+                  Staff Follow-Up Date
+                </label>
+                <input
+                  id="followUpDate"
+                  type="date"
+                  value={formData.followUpDate}
+                  onChange={(e) => setFormData({ ...formData, followUpDate: e.target.value })}
+                  className="form-input bg-white text-xs"
                 />
               </div>
             </div>

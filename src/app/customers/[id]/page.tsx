@@ -19,6 +19,9 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 interface CustomerDetailPageProps {
   params: Promise<{ id: string }>;
 }
@@ -46,7 +49,9 @@ export default async function CustomerDetailPage({ params }: CustomerDetailPageP
         <div>
           <Link
             href="/customers"
+            prefetch={false}
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 mb-2 transition-colors"
+            data-testid="back-to-customers-link"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Back to Customers Directory

@@ -20,6 +20,9 @@ import {
   Phone,
 } from 'lucide-react';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 interface JobsPageProps {
   searchParams: Promise<{
     status?: string;
@@ -94,6 +97,77 @@ export default async function JobsPage({ searchParams }: JobsPageProps) {
         )}
       </div>
 
+      {/* Quick Filter Pills */}
+      <div className="flex flex-wrap items-center gap-2 mb-4 text-xs font-semibold">
+        <Link
+          href="/jobs"
+          className={`px-3 py-1.5 rounded-lg border transition-colors ${
+            !status && !technicianId
+              ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          All Jobs
+        </Link>
+
+        {isStaffOrOwner && (
+          <Link
+            href="/jobs?technicianId=unassigned"
+            className={`px-3 py-1.5 rounded-lg border transition-colors ${
+              technicianId === 'unassigned'
+                ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-rose-50 hover:text-rose-700'
+            }`}
+          >
+            ⚠️ Unassigned Jobs
+          </Link>
+        )}
+
+        <Link
+          href="/jobs?status=SCHEDULED"
+          className={`px-3 py-1.5 rounded-lg border transition-colors ${
+            status === JobStatus.SCHEDULED
+              ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          Scheduled
+        </Link>
+
+        <Link
+          href="/jobs?status=IN_PROGRESS"
+          className={`px-3 py-1.5 rounded-lg border transition-colors ${
+            status === JobStatus.IN_PROGRESS
+              ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          In Progress
+        </Link>
+
+        <Link
+          href="/jobs?status=WAITING_FOR_PARTS"
+          className={`px-3 py-1.5 rounded-lg border transition-colors ${
+            status === JobStatus.WAITING_FOR_PARTS
+              ? 'bg-purple-600 text-white border-purple-600 shadow-sm'
+              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          Waiting for Parts
+        </Link>
+
+        <Link
+          href="/jobs?status=COMPLETED"
+          className={`px-3 py-1.5 rounded-lg border transition-colors ${
+            status === JobStatus.COMPLETED
+              ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          Completed
+        </Link>
+      </div>
+
       {/* Filter and Search Bar */}
       <div className="card p-4 mb-6 bg-white space-y-3">
         <form method="GET" action="/jobs" className="space-y-3">
@@ -104,7 +178,7 @@ export default async function JobsPage({ searchParams }: JobsPageProps) {
                 type="text"
                 name="search"
                 defaultValue={search}
-                placeholder="Search job number, customer, appliance, or problem..."
+                placeholder="Search job number, customer, phone digits, or problem..."
                 className="form-input pl-10"
               />
             </div>
@@ -145,7 +219,7 @@ export default async function JobsPage({ searchParams }: JobsPageProps) {
                 <option value="unassigned">-- Unassigned Jobs --</option>
                 {technicians.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.name}
+                    {t.name} ({t.activeJobs} active jobs)
                   </option>
                 ))}
               </select>
@@ -240,8 +314,10 @@ export default async function JobsPage({ searchParams }: JobsPageProps) {
                         {job.customer.name}
                       </Link>
                       <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-                        <Phone className="w-3 h-3 text-slate-400" />
-                        <span className="font-mono">{job.customer.phone}</span>
+                        <Phone className="w-3 h-3 text-emerald-600" />
+                        <a href={`tel:${job.customer.phone}`} className="font-mono text-emerald-700 hover:underline">
+                          {job.customer.phone}
+                        </a>
                       </div>
                     </td>
 

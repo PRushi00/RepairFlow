@@ -246,6 +246,111 @@ async function runE2E() {
   console.log(`  - Visit 2 outcome: "${targetJob.visits[0].outcome}"`);
   console.log(`  - Components Replaced: "${targetJob.visits[0].componentsReplaced}"`);
 
+  // Step 10: V1.1 Customer Partial Phone Search & Duplicate Check
+  console.log('\n--- Journey F: V1.1 Customer Phone Search & Duplicate Prevention ---');
+  const searchPhoneRes = await request('/api/customers?search=98888', {}, staffAuth.cookie);
+  if (!searchPhoneRes.ok || searchPhoneRes.data.data.customers.length === 0) {
+    throw new Error('Partial phone search for "98888" failed to find customer.');
+  }
+  console.log(`✓ Partial phone search for "98888" returned: ${searchPhoneRes.data.data.customers[0].name}`);
+
+  const dupCheckRes = await request('/api/customers/check-phone?phone=98888 77777', {}, staffAuth.cookie);
+  if (!dupCheckRes.ok || dupCheckRes.data.data.matches.length === 0) {
+    throw new Error('Phone duplicate check failed to identify existing customer.');
+  }
+  console.log(`✓ Duplicate phone check identified: ${dupCheckRes.data.data.matches[0].name}`);
+
+  // Step 11: V1.1 Draft Visit Workflow
+  console.log('\n--- Journey G: V1.1 Draft Visit Workflow ---');
+  // Create an active job assigned to Ravi for the draft visit workflow
+  const activeJobRes = await request(
+    '/api/jobs',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        customerId: createdCustomer.id,
+        technicianId: raviAuth.user.id,
+        applianceType: 'Microwave Oven',
+        problemDescription: 'Magnetron intermittent buzzing test job.',
+        status: 'IN_PROGRESS',
+      }),
+    },
+    staffAuth.cookie
+  );
+  if (!activeJobRes.ok || !activeJobRes.data.success) {
+    throw new Error(`Failed to create active job for draft visit test: ${JSON.stringify(activeJobRes.data)}`);
+  }
+  const activeJob = activeJobRes.data.data;
+
+  const draftVisitRes = await request(
+    `/api/jobs/${activeJob.id}/visits`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        diagnosis: 'Draft diagnostic note: Checking motor voltage fluctuations',
+        isDraft: true,
+      }),
+    },
+    raviAuth.cookie
+  );
+  if (draftVisitRes.status !== 201 || !draftVisitRes.data.data.isDraft) {
+    throw new Error(`Failed to create draft visit: ${JSON.stringify(draftVisitRes.data)}`);
+  }
+  const draftVisitId = draftVisitRes.data.data.id;
+  console.log(`✓ Draft visit created successfully (ID: ${draftVisitId}, isDraft: true)`);
+
+  // Complete the draft visit
+  const completeDraftRes = await request(
+    `/api/jobs/${activeJob.id}/visits/${draftVisitId}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({
+        diagnosis: 'Motor voltage stable at 230V; harmonic filter checked',
+        workPerformed: 'Calibrated voltage regulator and re-tightened terminal lugs',
+        outcome: 'Routine post-repair check verified complete',
+        isDraft: false,
+      }),
+    },
+    raviAuth.cookie
+  );
+  if (!completeDraftRes.ok || completeDraftRes.data.data.isDraft !== false) {
+    throw new Error(`Failed to complete draft visit: ${JSON.stringify(completeDraftRes.data)}`);
+  }
+  console.log(`✓ Draft visit successfully finalized into permanent history.`);
+
+  // Step 12: V1.1 Follow-up Scheduling & Completion
+  console.log('\n--- Journey H: V1.1 Follow-up Management ---');
+  const followUpRes = await request(
+    `/api/jobs/${activeJob.id}/follow-up`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        followUpDate: new Date('2026-10-10T10:00:00Z').toISOString(),
+        followUpCompleted: false,
+        followUpNotes: 'Check with customer if microwave heats evenly',
+      }),
+    },
+    staffAuth.cookie
+  );
+  if (!followUpRes.ok || !followUpRes.data.success) {
+    throw new Error('Failed to set follow-up on job.');
+  }
+  console.log(`✓ Follow-up scheduled for 2026-10-10`);
+
+  // Step 13: Operations Dashboard authoritative metrics
+  console.log('\n--- Journey I: V1.1 Operations Dashboard Metrics ---');
+  const dashRes = await request('/api/dashboard', {}, staffAuth.cookie);
+  if (!dashRes.ok || !dashRes.data.success) {
+    throw new Error('Failed to load operations dashboard data.');
+  }
+  const dash = dashRes.data.data;
+  console.log(`✓ Operations Dashboard verified:`);
+  console.log(`  - Today's Scheduled Visits: ${dash.todayScheduledJobs.length}`);
+  console.log(`  - Requires Attention (Waiting for parts >3d): ${dash.requiresAttention.waitingForPartsOverdue.length}`);
+  console.log(`  - Requires Attention (Overdue Follow-ups): ${dash.requiresAttention.overdueFollowUps.length}`);
+  console.log(`  - Requires Attention (Unassigned Jobs): ${dash.requiresAttention.unassignedJobs.length}`);
+  console.log(`  - Technician Workload count: ${dash.technicianWorkload.length} technicians`);
+
   console.log('\n====================================================');
   console.log('ALL CRITICAL USER JOURNEYS & SECURITY CHECKS PASSED!');
   console.log('====================================================\n');

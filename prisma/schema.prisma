@@ -58,17 +58,24 @@ model Customer {
 }
 
 model RepairJob {
-  id                 String     @id @default(cuid())
-  jobNumber          String     @unique
-  customerId         String
-  technicianId       String?
-  applianceType      String
-  problemDescription String     @db.Text
-  preferredVisitDate DateTime?
-  status             JobStatus  @default(PENDING)
-  notes              String?    @db.Text
-  createdAt          DateTime   @default(now())
-  updatedAt          DateTime   @updatedAt
+  id                    String     @id @default(cuid())
+  jobNumber             String     @unique
+  customerId            String
+  technicianId          String?
+  applianceType         String
+  problemDescription    String     @db.Text
+  preferredVisitDate    DateTime?
+  scheduledDate         DateTime?
+  scheduledTime         String?
+  status                JobStatus  @default(PENDING)
+  waitingForPartsSince  DateTime?
+  followUpDate          DateTime?
+  followUpCompleted     Boolean    @default(false)
+  followUpCompletedAt   DateTime?
+  followUpNotes         String?    @db.Text
+  notes                 String?    @db.Text
+  createdAt             DateTime   @default(now())
+  updatedAt             DateTime   @updatedAt
 
   customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
   technician User?    @relation("AssignedTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
@@ -78,6 +85,9 @@ model RepairJob {
   @@index([technicianId])
   @@index([status])
   @@index([createdAt])
+  @@index([scheduledDate])
+  @@index([followUpDate])
+  @@index([waitingForPartsSince])
 }
 
 model Visit {
@@ -86,10 +96,11 @@ model Visit {
   technicianId       String
   visitedAt          DateTime  @default(now())
   diagnosis          String    @db.Text
-  workPerformed      String    @db.Text
+  workPerformed      String?   @db.Text
   componentsReplaced String?   @db.Text
   notes              String?   @db.Text
-  outcome            String    @db.Text
+  outcome            String?   @db.Text
+  isDraft            Boolean   @default(false)
   createdAt          DateTime  @default(now())
 
   repairJob  RepairJob @relation(fields: [repairJobId], references: [id], onDelete: Restrict)
@@ -98,4 +109,5 @@ model Visit {
   @@index([repairJobId])
   @@index([technicianId])
   @@index([visitedAt])
+  @@index([isDraft])
 }

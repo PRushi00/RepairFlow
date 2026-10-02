@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { useRouter, useParams } from 'next/navigation';
+import React, { useState, useEffect, Suspense } from 'react';
+import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { AppLayout } from '@/components/AppLayout';
 import { AuthenticatedUser } from '@/lib/auth';
@@ -18,16 +18,21 @@ import {
   User,
   MapPin,
   Phone,
+  Bookmark,
+  Check,
 } from 'lucide-react';
 
-export default function RecordVisitPage() {
+function RecordVisitContent() {
   const router = useRouter();
   const params = useParams();
+  const searchParams = useSearchParams();
   const id = params?.id as string;
+  const draftId = searchParams.get('draftId');
 
   const [currentUser, setCurrentUser] = useState<AuthenticatedUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [job, setJob] = useState<any>(null);
+  const [existingDraftId, setExistingDraftId] = useState<string | null>(draftId);
 
   const [formData, setFormData] = useState({
     visitedAt: new Date().toISOString().slice(0, 16),
@@ -42,6 +47,7 @@ export default function RecordVisitPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
 
   useEffect(() => {
     async function loadData() {
@@ -76,20 +82,34 @@ export default function RecordVisitPage() {
           return;
         }
 
-        // Suggest default next status based on current status
-        let defaultNextStatus = '';
-        if (j.status === JobStatus.SCHEDULED || j.status === JobStatus.PENDING) {
-          defaultNextStatus = JobStatus.IN_PROGRESS;
+        // If there is an existing draft on this job, pre-populate it
+        const draft = j.visits?.find((v: any) => v.isDraft && (!draftId || v.id === draftId));
+        if (draft) {
+          setExistingDraftId(draft.id);
+          setFormData({
+            visitedAt: new Date(draft.visitedAt).toISOString().slice(0, 16),
+            diagnosis: draft.diagnosis || '',
+            workPerformed: draft.workPerformed || '',
+            componentsReplaced: draft.componentsReplaced || '',
+            notes: draft.notes || '',
+            outcome: draft.outcome || '',
+            updateJobStatus: '',
+          });
+        } else {
+          // Suggest default next status based on current status
+          let defaultNextStatus = '';
+          if (j.status === JobStatus.SCHEDULED || j.status === JobStatus.PENDING) {
+            defaultNextStatus = JobStatus.IN_PROGRESS;
+          }
+          setFormData((prev) => ({
+            ...prev,
+            updateJobStatus: defaultNextStatus,
+          }));
         }
-
-        setFormData((prev) => ({
-          ...prev,
-          updateJobStatus: defaultNextStatus,
-        }));
 
         setLoading(false);
       } catch (err: any) {
-        setServerError('Error loading data');
+        setServerError('Error loading visit sheet');
         setLoading(false);
       }
     }
@@ -97,54 +117,80 @@ export default function RecordVisitPage() {
     if (id) {
       loadData();
     }
-  }, [id, router]);
+  }, [id, draftId, router]);
 
-  function validate() {
+  function validateForCompletion() {
     const errs: Record<string, string> = {};
     if (!formData.diagnosis.trim() || formData.diagnosis.trim().length < 3) {
-      errs.diagnosis = 'Please enter a clear diagnosis of the appliance issue.';
+      errs.diagnosis = 'Please enter a clear diagnosis of the appliance issue (min 3 chars).';
     }
     if (!formData.workPerformed.trim() || formData.workPerformed.trim().length < 3) {
-      errs.workPerformed = 'Please describe the actual work performed during this visit.';
+      errs.workPerformed = 'Please describe the work performed during this visit (min 3 chars).';
     }
     if (!formData.outcome.trim() || formData.outcome.trim().length < 2) {
-      errs.outcome = 'Outcome is required (e.g. Repair completed, Parts ordered, Diagnosis only).';
+      errs.outcome = 'Outcome is required to complete the visit (e.g. Repair completed, Parts ordered).';
     }
     setErrors(errs);
     return Object.keys(errs).length === 0;
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  function validateForDraft() {
+    const errs: Record<string, string> = {};
+    if (!formData.diagnosis.trim() && !formData.notes.trim()) {
+      errs.diagnosis = 'Please enter at least an initial diagnosis or note to save a draft.';
+    }
+    setErrors(errs);
+    return Object.keys(errs).length === 0;
+  }
+
+  async function handleSave(isDraft: boolean) {
     setServerError(null);
 
-    if (!validate()) return;
+    if (isDraft) {
+      if (!validateForDraft()) return;
+      setSavingDraft(true);
+    } else {
+      if (!validateForCompletion()) return;
+      setSubmitting(true);
+    }
 
-    setSubmitting(true);
     try {
       const payload: any = {
         visitedAt: formData.visitedAt ? new Date(formData.visitedAt).toISOString() : new Date().toISOString(),
-        diagnosis: formData.diagnosis.trim(),
-        workPerformed: formData.workPerformed.trim(),
+        diagnosis: formData.diagnosis.trim() || 'Preliminary diagnosis in progress',
+        workPerformed: formData.workPerformed.trim() || null,
         componentsReplaced: formData.componentsReplaced.trim() || null,
         notes: formData.notes.trim() || null,
-        outcome: formData.outcome.trim(),
+        outcome: formData.outcome.trim() || null,
+        isDraft,
       };
 
       if (formData.updateJobStatus) {
         payload.updateJobStatus = formData.updateJobStatus;
       }
 
-      const res = await fetch(`/api/jobs/${id}/visits`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+      let res;
+      if (existingDraftId) {
+        // Updating existing draft (either saving more draft notes or completing it)
+        res = await fetch(`/api/jobs/${id}/visits/${existingDraftId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+      } else {
+        // Creating new visit (draft or completed)
+        res = await fetch(`/api/jobs/${id}/visits`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, repairJobId: id }),
+        });
+      }
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setServerError(data.error?.message || 'Failed to record visit.');
+        setServerError(data.error?.message || 'Failed to save visit record.');
         setSubmitting(false);
+        setSavingDraft(false);
         return;
       }
 
@@ -153,6 +199,7 @@ export default function RecordVisitPage() {
     } catch (err: any) {
       setServerError(err.message || 'An unexpected error occurred.');
       setSubmitting(false);
+      setSavingDraft(false);
     }
   }
 
@@ -169,46 +216,56 @@ export default function RecordVisitPage() {
   return (
     <AppLayout user={currentUser}>
       <div className="max-w-3xl mx-auto">
-        <div className="mb-6">
+        {/* Top Header */}
+        <div className="mb-4">
           <Link
             href={`/jobs/${id}`}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 mb-2 transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 mb-2 transition-colors py-1"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
+            <ArrowLeft className="w-4 h-4" />
             Back to Job {job.jobNumber}
           </Link>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
               <Wrench className="w-6 h-6 text-brand-600" />
-              Record Technician Visit
+              {existingDraftId ? 'Edit Draft Visit' : 'Record Technician Visit'}
             </h1>
-            <span className="text-xs font-bold text-slate-700 bg-slate-100 px-3 py-1 rounded-full border border-slate-200">
-              Job: {job.jobNumber} &bull; {job.applianceType}
+            <span className="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200">
+              {job.jobNumber} &bull; {job.applianceType}
             </span>
           </div>
-          <p className="text-sm text-slate-600 mt-1">
-            Log on-site diagnostic findings, technical work executed, parts replaced, and update job status.
-          </p>
         </div>
 
-        {/* Customer on-site summary banner */}
-        <div className="card p-4 mb-6 bg-brand-50/40 border-brand-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        {/* Mobile Quick Customer Call & Info Banner */}
+        <div className="card p-4 mb-5 bg-gradient-to-r from-brand-50/50 to-slate-50 border-brand-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div>
             <div className="font-bold text-sm text-slate-900">{job.customer.name}</div>
             <div className="text-slate-600 flex items-center gap-1 mt-0.5">
-              <MapPin className="w-3.5 h-3.5 text-slate-400" />
-              {job.customer.address}
+              <MapPin className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+              <span className="leading-snug">{job.customer.address}</span>
             </div>
           </div>
-          <div className="flex items-center gap-1.5 text-slate-700 sm:text-right">
-            <Phone className="w-3.5 h-3.5 text-slate-400" />
-            <a href={`tel:${job.customer.phone}`} className="font-mono font-semibold hover:underline">
-              {job.customer.phone}
-            </a>
-          </div>
+          <a
+            href={`tel:${job.customer.phone}`}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-colors min-h-[44px]"
+          >
+            <Phone className="w-4 h-4" />
+            Call: {job.customer.phone}
+          </a>
         </div>
 
-        <div className="card p-6 sm:p-8">
+        {/* Existing Draft Alert */}
+        {existingDraftId && (
+          <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 flex items-center justify-between">
+            <span className="flex items-center gap-1.5 font-bold">
+              <Clock className="w-4 h-4 text-amber-600 flex-shrink-0" />
+              Currently Editing Saved Draft Visit
+            </span>
+            <span className="text-[11px] text-amber-700">Not yet finalized in audit history</span>
+          </div>
+        )}
+
+        <div className="card p-5 sm:p-8">
           {serverError && (
             <div
               className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-start gap-3"
@@ -219,7 +276,7 @@ export default function RecordVisitPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={(e) => { e.preventDefault(); handleSave(false); }} className="space-y-5">
             {/* Visit Timestamp */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -233,7 +290,7 @@ export default function RecordVisitPage() {
                   required
                   value={formData.visitedAt}
                   onChange={(e) => setFormData({ ...formData, visitedAt: e.target.value })}
-                  className="form-input"
+                  className="form-input min-h-[44px]"
                 />
               </div>
 
@@ -242,7 +299,7 @@ export default function RecordVisitPage() {
                   <User className="w-4 h-4 text-brand-600" />
                   Technician (Authoritative)
                 </label>
-                <div className="p-2.5 rounded-lg bg-slate-100 text-xs font-semibold text-slate-700 border border-slate-200">
+                <div className="p-2.5 rounded-lg bg-slate-100 text-xs font-semibold text-slate-700 border border-slate-200 min-h-[44px] flex items-center">
                   {currentUser.name} ({currentUser.email})
                 </div>
               </div>
@@ -256,7 +313,6 @@ export default function RecordVisitPage() {
               <textarea
                 id="diagnosis"
                 rows={3}
-                required
                 value={formData.diagnosis}
                 onChange={(e) => setFormData({ ...formData, diagnosis: e.target.value })}
                 placeholder="What is wrong with the appliance? (e.g. Motor windings burnt, defrost timer stuck, drain pipe clogged, compressor capacitor blown...)"
@@ -268,15 +324,14 @@ export default function RecordVisitPage() {
             {/* Work Performed */}
             <div>
               <label htmlFor="workPerformed" className="form-label">
-                Work Performed <span className="text-rose-500">*</span>
+                Work Performed <span className="text-slate-400 text-xs font-normal">(Required to complete visit)</span>
               </label>
               <textarea
                 id="workPerformed"
                 rows={3}
-                required
                 value={formData.workPerformed}
                 onChange={(e) => setFormData({ ...formData, workPerformed: e.target.value })}
-                placeholder="Details of actions taken on-site (e.g. Dismounted drive belt, flushed condensate drain line with nitrogen, bench-tested PCB, recharged R600a refrigerant...)"
+                placeholder="Details of actions taken on-site (e.g. Dismounted drive belt, flushed condensate drain line, bench-tested PCB...)"
                 className="form-input"
               />
               {errors.workPerformed && <p className="form-error">{errors.workPerformed}</p>}
@@ -295,8 +350,8 @@ export default function RecordVisitPage() {
                 onChange={(e) =>
                   setFormData({ ...formData, componentsReplaced: e.target.value })
                 }
-                placeholder="e.g. OEM Washing Machine Drive Motor (WM-500W), 10uF 450V Capacitor (Leave blank if none)"
-                className="form-input"
+                placeholder="e.g. OEM Drive Motor (WM-500W), 10uF 450V Capacitor"
+                className="form-input min-h-[44px]"
               />
               <p className="text-[11px] text-slate-500 mt-1">
                 Leave empty if no parts were physically replaced during this visit.
@@ -306,16 +361,15 @@ export default function RecordVisitPage() {
             {/* Outcome */}
             <div>
               <label htmlFor="outcome" className="form-label">
-                Visit Outcome Summary <span className="text-rose-500">*</span>
+                Visit Outcome Summary <span className="text-slate-400 text-xs font-normal">(Required to complete visit)</span>
               </label>
               <input
                 id="outcome"
                 type="text"
-                required
                 value={formData.outcome}
                 onChange={(e) => setFormData({ ...formData, outcome: e.target.value })}
-                placeholder="e.g. Repair completed successfully & tested, Parts ordered from warehouse - ETA 2 days, Diagnosis only"
-                className="form-input"
+                placeholder="e.g. Repair completed successfully, Parts ordered from warehouse, Diagnosis complete"
+                className="form-input min-h-[44px]"
               />
               {errors.outcome && <p className="form-error">{errors.outcome}</p>}
             </div>
@@ -347,7 +401,7 @@ export default function RecordVisitPage() {
                   onChange={(e) =>
                     setFormData({ ...formData, updateJobStatus: e.target.value })
                   }
-                  className="form-input bg-white text-xs"
+                  className="form-input bg-white text-xs min-h-[44px]"
                 >
                   <option value="">Keep current status ({job.status})</option>
                   {allowedStatuses.map((s) => (
@@ -362,17 +416,50 @@ export default function RecordVisitPage() {
               </div>
             )}
 
-            <div className="pt-4 border-t border-slate-200 flex items-center justify-end gap-3">
-              <Link href={`/jobs/${id}`} className="btn-secondary">
+            {/* Action Buttons: Save Draft vs Complete Visit */}
+            <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <Link href={`/jobs/${id}`} className="btn-secondary w-full sm:w-auto text-center min-h-[44px] flex items-center justify-center">
                 Cancel
               </Link>
-              <button type="submit" disabled={submitting} className="btn-primary">
-                {submitting ? 'Saving Visit Record...' : 'Save Historical Visit Record'}
-              </button>
+
+              <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full sm:w-auto">
+                <button
+                  type="button"
+                  disabled={savingDraft || submitting}
+                  onClick={() => handleSave(true)}
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs flex items-center justify-center gap-1.5 min-h-[44px] transition-colors"
+                >
+                  <Bookmark className="w-4 h-4 text-amber-600" />
+                  {savingDraft ? 'Saving Draft...' : 'Save as Draft'}
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={submitting || savingDraft}
+                  className="w-full sm:w-auto btn-primary min-h-[44px] flex items-center justify-center gap-1.5"
+                >
+                  <Check className="w-4 h-4" />
+                  {submitting ? 'Finalizing Visit...' : 'Complete & Finalize Visit'}
+                </button>
+              </div>
             </div>
           </form>
         </div>
       </div>
     </AppLayout>
+  );
+}
+
+export default function RecordVisitPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
+          Loading visit sheet...
+        </div>
+      }
+    >
+      <RecordVisitContent />
+    </Suspense>
   );
 }

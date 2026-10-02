@@ -24,6 +24,11 @@ export default function EditJobPage() {
     applianceType: '',
     problemDescription: '',
     preferredVisitDate: '',
+    scheduledDate: '',
+    scheduledTime: '',
+    followUpDate: '',
+    followUpCompleted: false,
+    followUpNotes: '',
     status: '',
     notes: '',
   });
@@ -69,11 +74,24 @@ export default function EditJobPage() {
           ? new Date(j.preferredVisitDate).toISOString().slice(0, 16)
           : '';
 
+        const scheduledDateStr = j.scheduledDate
+          ? new Date(j.scheduledDate).toISOString().slice(0, 10)
+          : '';
+
+        const followUpDateStr = j.followUpDate
+          ? new Date(j.followUpDate).toISOString().slice(0, 10)
+          : '';
+
         setFormData({
           technicianId: j.technicianId || '',
           applianceType: j.applianceType || '',
           problemDescription: j.problemDescription || '',
           preferredVisitDate: visitDateStr,
+          scheduledDate: scheduledDateStr,
+          scheduledTime: j.scheduledTime || '',
+          followUpDate: followUpDateStr,
+          followUpCompleted: j.followUpCompleted || false,
+          followUpNotes: j.followUpNotes || '',
           status: j.status || '',
           notes: j.notes || '',
         });
@@ -116,6 +134,15 @@ export default function EditJobPage() {
         preferredVisitDate: formData.preferredVisitDate
           ? new Date(formData.preferredVisitDate).toISOString()
           : null,
+        scheduledDate: formData.scheduledDate
+          ? new Date(formData.scheduledDate).toISOString()
+          : null,
+        scheduledTime: formData.scheduledTime.trim() || null,
+        followUpDate: formData.followUpDate
+          ? new Date(formData.followUpDate).toISOString()
+          : null,
+        followUpCompleted: formData.followUpCompleted,
+        followUpNotes: formData.followUpNotes.trim() || null,
         technicianId: formData.technicianId || null,
         notes: formData.notes || null,
       };
@@ -207,7 +234,7 @@ export default function EditJobPage() {
 
               <div>
                 <label htmlFor="preferredVisitDate" className="form-label">
-                  Preferred Visit Date & Time
+                  Customer Preferred Window (Optional)
                 </label>
                 <input
                   id="preferredVisitDate"
@@ -218,6 +245,71 @@ export default function EditJobPage() {
                   }
                   className="form-input"
                 />
+              </div>
+            </div>
+
+            {/* Confirmed Schedule & Follow-up Section */}
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <span className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
+                Confirmed Visit Schedule & Follow-up
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="scheduledDate" className="form-label text-xs">
+                    Scheduled Visit Date
+                  </label>
+                  <input
+                    id="scheduledDate"
+                    type="date"
+                    value={formData.scheduledDate}
+                    onChange={(e) => setFormData({ ...formData, scheduledDate: e.target.value })}
+                    className="form-input bg-white text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="scheduledTime" className="form-label text-xs">
+                    Scheduled Time Slot
+                  </label>
+                  <input
+                    id="scheduledTime"
+                    type="text"
+                    placeholder="e.g. 09:00 AM or 02:30 PM"
+                    value={formData.scheduledTime}
+                    onChange={(e) => setFormData({ ...formData, scheduledTime: e.target.value })}
+                    className="form-input bg-white text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200/60">
+                <div>
+                  <label htmlFor="followUpDate" className="form-label text-xs">
+                    Staff Follow-Up Date
+                  </label>
+                  <input
+                    id="followUpDate"
+                    type="date"
+                    value={formData.followUpDate}
+                    onChange={(e) => setFormData({ ...formData, followUpDate: e.target.value })}
+                    className="form-input bg-white text-xs"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 pt-6">
+                  <input
+                    id="followUpCompleted"
+                    type="checkbox"
+                    checked={formData.followUpCompleted}
+                    onChange={(e) =>
+                      setFormData({ ...formData, followUpCompleted: e.target.checked })
+                    }
+                    className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 w-4 h-4"
+                  />
+                  <label htmlFor="followUpCompleted" className="text-xs font-semibold text-slate-700">
+                    Mark Follow-Up Completed
+                  </label>
+                </div>
               </div>
             </div>
 

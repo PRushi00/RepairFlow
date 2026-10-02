@@ -4,6 +4,7 @@ import {
   RepairJobUpdateSchema,
   AssignTechnicianSchema,
   StatusTransitionSchema,
+  FollowUpUpdateSchema,
 } from '@/lib/validation';
 import { AppError } from '@/lib/api-response';
 import { assertValidTransition } from '@/lib/status-machine';
@@ -88,13 +89,20 @@ export async function listJobs({
 
   if (search?.trim()) {
     const term = search.trim();
-    where.OR = [
+    const digits = term.replace(/[^0-9]/g, '');
+    const searchConditions: Prisma.RepairJobWhereInput[] = [
       { jobNumber: { contains: term, mode: 'insensitive' } },
       { problemDescription: { contains: term, mode: 'insensitive' } },
       { applianceType: { contains: term, mode: 'insensitive' } },
       { customer: { name: { contains: term, mode: 'insensitive' } } },
       { customer: { phone: { contains: term, mode: 'insensitive' } } },
     ];
+
+    if (digits.length >= 3 && digits !== term) {
+      searchConditions.push({ customer: { phone: { contains: digits, mode: 'insensitive' } } });
+    }
+
+    where.OR = searchConditions;
   }
 
   const [total, jobs] = await Promise.all([
@@ -189,7 +197,7 @@ export async function createJob(input: unknown) {
 
   // If technician is assigned upon creation and status is PENDING, default to SCHEDULED if date provided
   let initialStatus = parsed.status || JobStatus.PENDING;
-  if (parsed.technicianId && initialStatus === JobStatus.PENDING && parsed.preferredVisitDate) {
+  if (parsed.technicianId && initialStatus === JobStatus.PENDING && (parsed.preferredVisitDate || parsed.scheduledDate)) {
     initialStatus = JobStatus.SCHEDULED;
   }
 
@@ -205,16 +213,17 @@ export async function createJob(input: unknown) {
           applianceType: parsed.applianceType,
           problemDescription: parsed.problemDescription,
           preferredVisitDate: parsed.preferredVisitDate || null,
+          scheduledDate: parsed.scheduledDate || null,
+          scheduledTime: parsed.scheduledTime || null,
+          followUpDate: parsed.followUpDate || null,
+          followUpNotes: parsed.followUpNotes || null,
           status: initialStatus,
+          waitingForPartsSince: initialStatus === JobStatus.WAITING_FOR_PARTS ? new Date() : null,
           notes: parsed.notes || null,
-        },
-        include: {
-          customer: true,
-          technician: { select: { id: true, name: true, email: true, phone: true } },
         },
       });
 
-      return job;
+      return getJobById(job.id);
     } catch (err: any) {
       if (err.code === 'P2002' && attempt < 2) {
         // Unique constraint violation on jobNumber, retry with next number
@@ -252,7 +261,16 @@ export async function updateJob(id: string, input: unknown, currentUser: Authent
     }
   }
 
-  const updated = await prisma.repairJob.update({
+  let waitingForPartsSinceUpdate: Date | null | undefined = undefined;
+  if (parsed.status) {
+    if (parsed.status === JobStatus.WAITING_FOR_PARTS && existingJob.status !== JobStatus.WAITING_FOR_PARTS) {
+      waitingForPartsSinceUpdate = new Date();
+    } else if (parsed.status !== JobStatus.WAITING_FOR_PARTS && existingJob.status === JobStatus.WAITING_FOR_PARTS) {
+      waitingForPartsSinceUpdate = null;
+    }
+  }
+
+  await prisma.repairJob.update({
     where: { id },
     data: {
       ...(parsed.technicianId !== undefined ? { technicianId: parsed.technicianId } : {}),
@@ -261,16 +279,25 @@ export async function updateJob(id: string, input: unknown, currentUser: Authent
       ...(parsed.preferredVisitDate !== undefined
         ? { preferredVisitDate: parsed.preferredVisitDate }
         : {}),
+      ...(parsed.scheduledDate !== undefined ? { scheduledDate: parsed.scheduledDate } : {}),
+      ...(parsed.scheduledTime !== undefined ? { scheduledTime: parsed.scheduledTime } : {}),
+      ...(parsed.followUpDate !== undefined ? { followUpDate: parsed.followUpDate } : {}),
+      ...(parsed.followUpCompleted !== undefined
+        ? {
+            followUpCompleted: parsed.followUpCompleted,
+            followUpCompletedAt: parsed.followUpCompleted ? new Date() : null,
+          }
+        : {}),
+      ...(parsed.followUpNotes !== undefined ? { followUpNotes: parsed.followUpNotes } : {}),
       ...(parsed.status ? { status: parsed.status } : {}),
+      ...(waitingForPartsSinceUpdate !== undefined
+        ? { waitingForPartsSince: waitingForPartsSinceUpdate }
+        : {}),
       ...(parsed.notes !== undefined ? { notes: parsed.notes } : {}),
-    },
-    include: {
-      customer: true,
-      technician: true,
     },
   });
 
-  return updated;
+  return getJobById(id, currentUser);
 }
 
 export async function assignTechnician(
@@ -304,19 +331,15 @@ export async function assignTechnician(
     newStatus = JobStatus.PENDING;
   }
 
-  const updated = await prisma.repairJob.update({
+  await prisma.repairJob.update({
     where: { id },
     data: {
       technicianId: parsed.technicianId,
       status: newStatus,
     },
-    include: {
-      customer: true,
-      technician: true,
-    },
   });
 
-  return updated;
+  return getJobById(id, currentUser);
 }
 
 export async function transitionJobStatus(
@@ -341,6 +364,14 @@ export async function transitionJobStatus(
     }
   }
 
+  // Handle waitingForPartsSince timestamp
+  let waitingForPartsSinceUpdate: Date | null | undefined = undefined;
+  if (parsed.status === JobStatus.WAITING_FOR_PARTS && existingJob.status !== JobStatus.WAITING_FOR_PARTS) {
+    waitingForPartsSinceUpdate = new Date();
+  } else if (parsed.status !== JobStatus.WAITING_FOR_PARTS && existingJob.status === JobStatus.WAITING_FOR_PARTS) {
+    waitingForPartsSinceUpdate = null;
+  }
+
   // Append operational note if provided
   let newNotes = existingJob.notes;
   if (parsed.notes?.trim()) {
@@ -349,17 +380,45 @@ export async function transitionJobStatus(
     newNotes = newNotes ? `${newNotes}\n\n${noteEntry}` : noteEntry;
   }
 
-  const updated = await prisma.repairJob.update({
+  await prisma.repairJob.update({
     where: { id },
     data: {
       status: parsed.status,
+      ...(waitingForPartsSinceUpdate !== undefined
+        ? { waitingForPartsSince: waitingForPartsSinceUpdate }
+        : {}),
       notes: newNotes,
-    },
-    include: {
-      customer: true,
-      technician: true,
     },
   });
 
-  return updated;
+  return getJobById(id, currentUser);
+}
+
+export async function updateFollowUp(
+  id: string,
+  input: unknown,
+  currentUser: AuthenticatedUser
+) {
+  if (currentUser.role === Role.TECHNICIAN) {
+    throw new AppError('Only staff or owner can manage follow-ups', 'FORBIDDEN', 403);
+  }
+
+  await getJobById(id);
+  const parsed = FollowUpUpdateSchema.parse(input);
+
+  await prisma.repairJob.update({
+    where: { id },
+    data: {
+      ...(parsed.followUpDate !== undefined ? { followUpDate: parsed.followUpDate } : {}),
+      ...(parsed.followUpCompleted !== undefined
+        ? {
+            followUpCompleted: parsed.followUpCompleted,
+            followUpCompletedAt: parsed.followUpCompleted ? new Date() : null,
+          }
+        : {}),
+      ...(parsed.followUpNotes !== undefined ? { followUpNotes: parsed.followUpNotes } : {}),
+    },
+  });
+
+  return getJobById(id, currentUser);
 }

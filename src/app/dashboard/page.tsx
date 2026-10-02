@@ -19,7 +19,13 @@ import {
   Phone,
   MapPin,
   ClipboardList,
+  AlertTriangle,
+  Bell,
+  UserX,
 } from 'lucide-react';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 export default async function DashboardPage() {
   const user = await getSessionUser();
@@ -30,10 +36,17 @@ export default async function DashboardPage() {
   const data = await getDashboardData(user);
   const isTechnician = user.role === 'TECHNICIAN';
 
+  const {
+    todayScheduledJobs,
+    requiresAttention,
+    technicianWorkload,
+    metrics,
+  } = data;
+
   return (
     <AppLayout user={user}>
       {/* Top Welcome & Quick Actions Bar */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
@@ -44,7 +57,7 @@ export default async function DashboardPage() {
             </span>
           </div>
           <p className="text-sm text-slate-600 mt-1">
-            Welcome back, <span className="font-semibold text-slate-900">{user.name}</span>. Real-time operations snapshot.
+            Welcome back, <span className="font-semibold text-slate-900">{user.name}</span>. Daily dispatch and workload snapshot.
           </p>
         </div>
 
@@ -62,14 +75,360 @@ export default async function DashboardPage() {
         )}
       </div>
 
-      {/* Metrics Cards Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-6 gap-4 mb-8">
+      {/* SECTION 1: TODAY'S SCHEDULED VISITS */}
+      <div className="card mb-8 border-2 border-brand-200 bg-gradient-to-b from-brand-50/30 to-white">
+        <div className="p-5 border-b border-brand-100 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <Calendar className="w-5 h-5 text-brand-600" />
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900">
+                Today&apos;s Scheduled Visits
+              </h2>
+              <p className="text-xs text-slate-500">
+                Confirmed field appointments scheduled for today
+              </p>
+            </div>
+          </div>
+          <span className="text-xs font-bold px-3 py-1 rounded-full bg-brand-100 text-brand-800">
+            {todayScheduledJobs.length} Today
+          </span>
+        </div>
+
+        {todayScheduledJobs.length === 0 ? (
+          <div className="p-8 text-center text-sm text-slate-500">
+            No technician visits scheduled for today yet.
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {todayScheduledJobs.map((job) => (
+              <div
+                key={job.id}
+                className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors"
+              >
+                <div className="flex items-start sm:items-center gap-3">
+                  <div className="w-20 flex-shrink-0 text-center py-1.5 px-2 bg-slate-100 rounded-lg border border-slate-200">
+                    <span className="text-xs font-black text-slate-800 font-mono block">
+                      {job.scheduledTime || 'Flexible'}
+                    </span>
+                  </div>
+
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/jobs/${job.id}`}
+                        className="font-extrabold text-sm text-slate-900 hover:text-brand-600 transition-colors"
+                      >
+                        {job.jobNumber}
+                      </Link>
+                      <StatusBadge status={job.status} size="sm" />
+                      <span className="text-xs font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
+                        {job.applianceType}
+                      </span>
+                    </div>
+
+                    <div className="text-xs text-slate-700 flex flex-wrap items-center gap-1.5 font-medium">
+                      <span className="text-brand-700 font-bold">
+                        {job.technician?.name || 'Unassigned'}
+                      </span>
+                      <span className="text-slate-400">&rarr;</span>
+                      <span className="text-slate-900 font-bold">{job.customer.name}</span>
+                      <span className="text-slate-400">&bull;</span>
+                      <span className="text-slate-500 truncate max-w-xs">{job.customer.address}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 self-end sm:self-center">
+                  <a
+                    href={`tel:${job.customer.phone}`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold transition-colors"
+                  >
+                    <Phone className="w-3.5 h-3.5 text-emerald-600" />
+                    Call Customer
+                  </a>
+
+                  <Link
+                    href={`/jobs/${job.id}`}
+                    className="text-xs font-semibold text-slate-600 hover:text-slate-900 px-2.5 py-1.5 rounded hover:bg-slate-100"
+                  >
+                    Open Job &rarr;
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* SECTION 2: REQUIRES ATTENTION & OPERATIONAL SUMMARY */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
+        {/* Left 2 Cols: Requires Attention (Parts >3d, Overdue Follow-ups, Unassigned) */}
+        <div className="lg:col-span-2 space-y-6">
+          <div className="card">
+            <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50/50">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-5 h-5 text-rose-500" />
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">Requires Attention</h2>
+                  <p className="text-xs text-slate-500">
+                    High-priority items needing management or dispatch action
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                  metrics.attentionTotal > 0
+                    ? 'bg-rose-100 text-rose-800'
+                    : 'bg-emerald-100 text-emerald-800'
+                }`}
+              >
+                {metrics.attentionTotal} Action Items
+              </span>
+            </div>
+
+            <div className="p-5 space-y-6">
+              {/* Alert Category A: Waiting for Parts > 3 Days */}
+              <div>
+                <h3 className="text-xs font-bold text-purple-900 uppercase tracking-wider mb-2 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5">
+                    <Package className="w-4 h-4 text-purple-600" />
+                    Waiting for Parts Exceeding 3 Days ({requiresAttention.waitingForPartsOverdue.length})
+                  </span>
+                  <span className="text-[11px] font-normal text-purple-700">Threshold: &gt; 3 calendar days</span>
+                </h3>
+
+                {requiresAttention.waitingForPartsOverdue.length === 0 ? (
+                  <p className="text-xs text-slate-400 italic bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                    No jobs currently exceeding 3 calendar days waiting for parts.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {requiresAttention.waitingForPartsOverdue.map((j) => (
+                      <div
+                        key={j.id}
+                        className="p-3 rounded-xl bg-purple-50/70 border border-purple-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                      >
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <Link
+                              href={`/jobs/${j.id}`}
+                              className="font-extrabold text-sm text-slate-900 hover:underline"
+                            >
+                              {j.jobNumber}
+                            </Link>
+                            <span className="px-2 py-0.5 rounded font-black text-rose-700 bg-rose-100 border border-rose-200 text-[11px]">
+                              {j.daysWaiting} days waiting
+                            </span>
+                            <span className="text-slate-600 font-semibold">{j.applianceType}</span>
+                          </div>
+                          <div className="text-slate-600">
+                            Customer: <span className="font-semibold text-slate-800">{j.customer.name}</span> &bull; Tech: <span className="font-semibold text-slate-800">{j.technician?.name || 'Unassigned'}</span>
+                          </div>
+                        </div>
+
+                        <Link
+                          href={`/jobs/${j.id}`}
+                          className="btn-primary text-xs py-1 px-3 bg-purple-600 hover:bg-purple-700 text-white self-start sm:self-center"
+                        >
+                          Check Status &rarr;
+                        </Link>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Alert Category B: Overdue Follow-ups */}
+              <div className="pt-4 border-t border-slate-100">
+                <h3 className="text-xs font-bold text-amber-900 uppercase tracking-wider mb-2 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5">
+                    <Bell className="w-4 h-4 text-amber-600" />
+                    Overdue Follow-ups ({requiresAttention.overdueFollowUps.length})
+                  </span>
+                  <span className="text-[11px] font-normal text-amber-700">Past target date</span>
+                </h3>
+
+                {requiresAttention.overdueFollowUps.length === 0 ? (
+                  <p className="text-xs text-slate-400 italic bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                    No overdue customer follow-ups.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {requiresAttention.overdueFollowUps.map((j) => (
+                      <div
+                        key={j.id}
+                        className="p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                      >
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <Link
+                              href={`/jobs/${j.id}`}
+                              className="font-extrabold text-sm text-slate-900 hover:underline"
+                            >
+                              {j.jobNumber}
+                            </Link>
+                            <span className="px-2 py-0.5 rounded font-black text-rose-700 bg-rose-100 border border-rose-200 text-[11px]">
+                              Due: {new Date(j.followUpDate!).toLocaleDateString('en-IN', { dateStyle: 'short' })}
+                            </span>
+                            <span className="text-slate-600 font-semibold">{j.customer.name}</span>
+                          </div>
+                          {j.followUpNotes && (
+                            <p className="text-slate-600 italic truncate max-w-md">
+                              &ldquo;{j.followUpNotes}&rdquo;
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <a
+                            href={`tel:${j.customer.phone}`}
+                            className="px-2.5 py-1 rounded bg-white text-emerald-700 font-bold border border-emerald-200 text-xs hover:bg-emerald-50"
+                          >
+                            Call
+                          </a>
+                          <Link
+                            href={`/jobs/${j.id}`}
+                            className="text-xs font-semibold text-brand-600 hover:underline"
+                          >
+                            Open &rarr;
+                          </Link>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Alert Category C: Unassigned Jobs (Staff view) */}
+              {!isTechnician && (
+                <div className="pt-4 border-t border-slate-100">
+                  <h3 className="text-xs font-bold text-rose-900 uppercase tracking-wider mb-2 flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <UserX className="w-4 h-4 text-rose-600" />
+                      Unassigned Jobs Pending Dispatch ({requiresAttention.unassignedJobs.length})
+                    </span>
+                    <Link
+                      href="/jobs?technician=unassigned"
+                      className="text-[11px] font-semibold text-brand-600 hover:underline"
+                    >
+                      View all unassigned &rarr;
+                    </Link>
+                  </h3>
+
+                  {requiresAttention.unassignedJobs.length === 0 ? (
+                    <p className="text-xs text-slate-400 italic bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                      All active jobs are assigned to field technicians.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {requiresAttention.unassignedJobs.slice(0, 4).map((j) => (
+                        <div
+                          key={j.id}
+                          className="p-3 rounded-xl bg-rose-50/60 border border-rose-200 text-xs flex items-center justify-between gap-2"
+                        >
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <Link
+                                href={`/jobs/${j.id}`}
+                                className="font-extrabold text-sm text-slate-900 hover:underline"
+                              >
+                                {j.jobNumber}
+                              </Link>
+                              <StatusBadge status={j.status} size="sm" />
+                              <span className="font-semibold text-slate-700">{j.applianceType}</span>
+                            </div>
+                            <div className="text-slate-500 text-[11px] mt-0.5">
+                              {j.customer.name} &bull; {j.customer.address}
+                            </div>
+                          </div>
+
+                          <Link
+                            href={`/jobs/${j.id}`}
+                            className="btn-primary text-xs py-1 px-3 whitespace-nowrap"
+                          >
+                            Assign Tech
+                          </Link>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Right Col: Technician Workload Distribution */}
+        <div className="space-y-6">
+          <div className="card">
+            <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50/50">
+              <div className="flex items-center gap-2">
+                <UserCheck className="w-5 h-5 text-brand-600" />
+                <h2 className="text-base font-bold text-slate-900">Technician Workload</h2>
+              </div>
+              <span className="text-xs text-slate-500">Active Jobs</span>
+            </div>
+
+            <div className="p-4 space-y-3">
+              {technicianWorkload.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-400 italic">
+                  No active field technicians found.
+                </div>
+              ) : (
+                technicianWorkload.map((tech) => (
+                  <div
+                    key={tech.id}
+                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="font-extrabold text-sm text-slate-900">{tech.name}</div>
+                      <span className="px-2 py-0.5 rounded font-black bg-brand-100 text-brand-800 text-xs">
+                        {tech.activeCount} active
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1.5 text-center text-[11px] text-slate-600 pt-1">
+                      <div className="p-1.5 rounded bg-white border border-slate-100">
+                        <span className="block font-bold text-indigo-700">{tech.inProgressCount}</span>
+                        <span>In Progress</span>
+                      </div>
+                      <div className="p-1.5 rounded bg-white border border-slate-100">
+                        <span className="block font-bold text-purple-700">{tech.waitingCount}</span>
+                        <span>Waiting Parts</span>
+                      </div>
+                      <div className="p-1.5 rounded bg-white border border-slate-100">
+                        <span className="block font-bold text-blue-700">{tech.scheduledTodayCount}</span>
+                        <span>Today</span>
+                      </div>
+                    </div>
+
+                    {tech.phone && (
+                      <div className="pt-1 flex items-center justify-between text-[11px] text-slate-500">
+                        <span className="font-mono">{tech.phone}</span>
+                        <a
+                          href={`tel:${tech.phone}`}
+                          className="font-bold text-emerald-700 hover:underline"
+                        >
+                          Call Tech
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* SECTION 3: SYSTEM OPERATIONAL METRICS */}
+      <div className="grid grid-cols-2 lg:grid-cols-6 gap-4 mb-6">
         <div className="card p-4 border-l-4 border-l-brand-600">
           <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-semibold uppercase tracking-wider">Open Jobs</span>
             <ClipboardList className="w-4 h-4 text-brand-600" />
           </div>
-          <div className="mt-2 text-2xl font-black text-slate-900">{data.metrics.openJobs}</div>
+          <div className="mt-2 text-2xl font-black text-slate-900">{metrics.openJobs}</div>
           <div className="text-[11px] text-slate-500 mt-1">Active workload</div>
         </div>
 
@@ -78,7 +437,7 @@ export default async function DashboardPage() {
             <span className="text-xs font-semibold uppercase tracking-wider">Pending</span>
             <Clock className="w-4 h-4 text-amber-500" />
           </div>
-          <div className="mt-2 text-2xl font-black text-slate-900">{data.metrics.pendingJobs}</div>
+          <div className="mt-2 text-2xl font-black text-slate-900">{metrics.pendingJobs}</div>
           <div className="text-[11px] text-slate-500 mt-1">Needs assignment</div>
         </div>
 
@@ -87,7 +446,7 @@ export default async function DashboardPage() {
             <span className="text-xs font-semibold uppercase tracking-wider">Scheduled</span>
             <Calendar className="w-4 h-4 text-blue-500" />
           </div>
-          <div className="mt-2 text-2xl font-black text-slate-900">{data.metrics.scheduledJobs}</div>
+          <div className="mt-2 text-2xl font-black text-slate-900">{metrics.scheduledJobs}</div>
           <div className="text-[11px] text-slate-500 mt-1">Visits booked</div>
         </div>
 
@@ -96,7 +455,7 @@ export default async function DashboardPage() {
             <span className="text-xs font-semibold uppercase tracking-wider">In Progress</span>
             <Wrench className="w-4 h-4 text-indigo-500" />
           </div>
-          <div className="mt-2 text-2xl font-black text-slate-900">{data.metrics.inProgressJobs}</div>
+          <div className="mt-2 text-2xl font-black text-slate-900">{metrics.inProgressJobs}</div>
           <div className="text-[11px] text-slate-500 mt-1">Active diagnosis</div>
         </div>
 
@@ -106,7 +465,7 @@ export default async function DashboardPage() {
             <Package className="w-4 h-4 text-purple-500" />
           </div>
           <div className="mt-2 text-2xl font-black text-slate-900">
-            {data.metrics.waitingForPartsJobs}
+            {metrics.waitingForPartsJobs}
           </div>
           <div className="text-[11px] text-slate-500 mt-1">Components pending</div>
         </div>
@@ -116,251 +475,8 @@ export default async function DashboardPage() {
             <span className="text-xs font-semibold uppercase tracking-wider">Completed</span>
             <CheckCircle2 className="w-4 h-4 text-emerald-500" />
           </div>
-          <div className="mt-2 text-2xl font-black text-slate-900">{data.metrics.completedJobs}</div>
+          <div className="mt-2 text-2xl font-black text-slate-900">{metrics.completedJobs}</div>
           <div className="text-[11px] text-slate-500 mt-1">Finalized & verified</div>
-        </div>
-      </div>
-
-      {/* Main Grid: Jobs Requiring Attention & Upcoming Scheduled Jobs */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
-        {/* Jobs Requiring Attention */}
-        <div className="card">
-          <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50/50">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-5 h-5 text-amber-500" />
-              <h2 className="text-base font-bold text-slate-900">Jobs Requiring Attention</h2>
-            </div>
-            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-              {data.jobsRequiringAttention.length}
-            </span>
-          </div>
-
-          <div className="divide-y divide-slate-100">
-            {data.jobsRequiringAttention.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500">
-                No jobs currently requiring immediate escalation or parts follow-up.
-              </div>
-            ) : (
-              data.jobsRequiringAttention.map((job) => (
-                <Link
-                  key={job.id}
-                  href={`/jobs/${job.id}`}
-                  className="p-4 flex items-center justify-between hover:bg-slate-50 transition-colors group block"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-slate-900 group-hover:text-brand-600 transition-colors">
-                        {job.jobNumber}
-                      </span>
-                      <StatusBadge status={job.status} size="sm" />
-                      <span className="text-xs font-medium text-slate-600">
-                        &bull; {job.applianceType}
-                      </span>
-                    </div>
-                    <div className="text-xs text-slate-600 line-clamp-1">
-                      {job.problemDescription}
-                    </div>
-                    <div className="text-[11px] text-slate-500 flex items-center gap-3">
-                      <span>Customer: {job.customer.name}</span>
-                      <span>
-                        Technician:{' '}
-                        {job.technician ? (
-                          <span className="text-slate-700 font-medium">{job.technician.name}</span>
-                        ) : (
-                          <span className="text-rose-600 font-semibold">Unassigned</span>
-                        )}
-                      </span>
-                    </div>
-                  </div>
-                  <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-brand-600 group-hover:translate-x-1 transition-all flex-shrink-0" />
-                </Link>
-              ))
-            )}
-          </div>
-        </div>
-
-        {/* Upcoming Scheduled Jobs */}
-        <div className="card">
-          <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50/50">
-            <div className="flex items-center gap-2">
-              <Calendar className="w-5 h-5 text-blue-500" />
-              <h2 className="text-base font-bold text-slate-900">Upcoming Scheduled Visits</h2>
-            </div>
-            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
-              {data.upcomingJobs.length}
-            </span>
-          </div>
-
-          <div className="divide-y divide-slate-100">
-            {data.upcomingJobs.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500">
-                No upcoming visits currently scheduled on the calendar.
-              </div>
-            ) : (
-              data.upcomingJobs.map((job) => (
-                <Link
-                  key={job.id}
-                  href={`/jobs/${job.id}`}
-                  className="p-4 flex items-center justify-between hover:bg-slate-50 transition-colors group block"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-slate-900 group-hover:text-brand-600 transition-colors">
-                        {job.jobNumber}
-                      </span>
-                      <span className="text-xs font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
-                        {job.preferredVisitDate
-                          ? new Date(job.preferredVisitDate).toLocaleDateString('en-IN', {
-                              month: 'short',
-                              day: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })
-                          : 'Date TBD'}
-                      </span>
-                      <span className="text-xs font-medium text-slate-600">
-                        &bull; {job.applianceType}
-                      </span>
-                    </div>
-                    <div className="text-xs text-slate-600 line-clamp-1">
-                      {job.problemDescription}
-                    </div>
-                    <div className="text-[11px] text-slate-500 flex items-center gap-3">
-                      <span className="flex items-center gap-1">
-                        <MapPin className="w-3 h-3 text-slate-400" />
-                        <span className="truncate max-w-[200px]">{job.customer.address}</span>
-                      </span>
-                      <span>Tech: {job.technician?.name || 'Unassigned'}</span>
-                    </div>
-                  </div>
-                  <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-brand-600 group-hover:translate-x-1 transition-all flex-shrink-0" />
-                </Link>
-              ))
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Technician Workload (Visible to Staff and Owner) */}
-      {!isTechnician && data.technicianWorkload.length > 0 && (
-        <div className="card mb-8">
-          <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50/50">
-            <div className="flex items-center gap-2">
-              <UserCheck className="w-5 h-5 text-brand-600" />
-              <h2 className="text-base font-bold text-slate-900">Technician Active Workload</h2>
-            </div>
-            <Link
-              href="/technicians"
-              className="text-xs font-semibold text-brand-600 hover:text-brand-700 flex items-center gap-1"
-            >
-              Manage Technicians
-              <ArrowRight className="w-3 h-3" />
-            </Link>
-          </div>
-
-          <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
-            {data.technicianWorkload.map((tech) => (
-              <div
-                key={tech.id}
-                className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-slate-50 transition-colors"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="font-bold text-sm text-slate-900">{tech.name}</div>
-                  <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-brand-100 text-brand-800">
-                    {tech.activeCount} active
-                  </span>
-                </div>
-                <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
-                  <Phone className="w-3 h-3" />
-                  {tech.phone || 'No phone'}
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-slate-200/80 grid grid-cols-2 gap-2 text-center text-xs">
-                  <div className="bg-white p-2 rounded-lg border border-slate-100">
-                    <div className="text-slate-500 text-[10px] uppercase font-semibold">
-                      In Progress
-                    </div>
-                    <div className="text-base font-bold text-indigo-600">
-                      {tech.inProgressCount}
-                    </div>
-                  </div>
-                  <div className="bg-white p-2 rounded-lg border border-slate-100">
-                    <div className="text-slate-500 text-[10px] uppercase font-semibold">
-                      Parts Wait
-                    </div>
-                    <div className="text-base font-bold text-purple-600">{tech.waitingCount}</div>
-                  </div>
-                </div>
-
-                <Link
-                  href={`/jobs?technicianId=${tech.id}`}
-                  className="mt-3 block text-center text-xs font-medium text-brand-600 hover:text-brand-700"
-                >
-                  View assigned jobs &rarr;
-                </Link>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Recently Created Jobs Table */}
-      <div className="card">
-        <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50/50">
-          <div className="flex items-center gap-2">
-            <ClipboardList className="w-5 h-5 text-slate-700" />
-            <h2 className="text-base font-bold text-slate-900">Recently Created Jobs</h2>
-          </div>
-          <Link
-            href="/jobs"
-            className="text-xs font-semibold text-brand-600 hover:text-brand-700 flex items-center gap-1"
-          >
-            View all jobs
-            <ArrowRight className="w-3 h-3" />
-          </Link>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-600 text-xs font-semibold uppercase tracking-wider border-b border-slate-200">
-              <tr>
-                <th className="px-6 py-3">Job Number</th>
-                <th className="px-6 py-3">Customer</th>
-                <th className="px-6 py-3">Appliance</th>
-                <th className="px-6 py-3">Status</th>
-                <th className="px-6 py-3">Technician</th>
-                <th className="px-6 py-3 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {data.recentJobs.map((job) => (
-                <tr key={job.id} className="hover:bg-slate-50/70 transition-colors">
-                  <td className="px-6 py-4 font-bold text-slate-900">{job.jobNumber}</td>
-                  <td className="px-6 py-4">
-                    <div className="font-medium text-slate-900">{job.customer.name}</div>
-                    <div className="text-xs text-slate-500">{job.customer.phone}</div>
-                  </td>
-                  <td className="px-6 py-4 text-slate-700">{job.applianceType}</td>
-                  <td className="px-6 py-4">
-                    <StatusBadge status={job.status} size="sm" />
-                  </td>
-                  <td className="px-6 py-4 text-slate-600 text-xs">
-                    {job.technician?.name || (
-                      <span className="text-rose-600 font-medium">Unassigned</span>
-                    )}
-                  </td>
-                  <td className="px-6 py-4 text-right">
-                    <Link
-                      href={`/jobs/${job.id}`}
-                      className="text-xs font-semibold text-brand-600 hover:text-brand-800"
-                    >
-                      View Details &rarr;
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
       </div>
     </AppLayout>

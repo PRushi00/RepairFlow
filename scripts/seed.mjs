@@ -156,6 +156,12 @@ async function main() {
   console.log(`[SEED] Created ${customers.length} customers.`);
 
   // 3. Create Repair Jobs & Visits
+  const now = new Date();
+  const todayDate = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0));
+  const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
+  const oneDayAgo = new Date(Date.now() - 1 * 24 * 60 * 60 * 1000);
+  const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+
   const jobsData = [
     {
       jobNumber: 'RF-1001',
@@ -195,11 +201,12 @@ async function main() {
       problemDescription: 'Double-door refrigerator cooling compartment warm (16C), freezer working intermittently.',
       status: 'WAITING_FOR_PARTS',
       preferredVisitDate: new Date('2026-09-28T14:00:00Z'),
-      notes: 'Urgent: Food spoiling in main compartment.',
+      waitingForPartsSince: fiveDaysAgo, // > 3 days -> REQUIRES ATTENTION
+      notes: 'Urgent: Food spoiling in main compartment. Waiting for OEM timer switch.',
       visits: [
         {
           technicianId: techVikram.id,
-          visitedAt: new Date('2026-09-28T14:45:00Z'),
+          visitedAt: fiveDaysAgo,
           diagnosis: 'Defrost timer stuck in heating mode; evaporator coils completely frosted over blocking airflow.',
           workPerformed: 'Manually defrosted evaporator coils using heat gun, tested defrost bimetal sensor and heater element.',
           componentsReplaced: null,
@@ -216,6 +223,9 @@ async function main() {
       problemDescription: '1.5 Ton Split AC indoor unit leaking water onto bedroom wooden flooring.',
       status: 'IN_PROGRESS',
       preferredVisitDate: new Date('2026-09-30T16:00:00Z'),
+      followUpDate: twoDaysAgo, // Overdue follow-up!
+      followUpCompleted: false,
+      followUpNotes: 'Check with customer if indoor unit drip tray is still dry after heavy rain.',
       notes: 'Customer placed bucket under unit.',
       visits: [
         {
@@ -257,8 +267,10 @@ async function main() {
       applianceType: 'Dishwasher',
       problemDescription: 'Dishwasher not draining water at the end of cycle. Error E24.',
       status: 'SCHEDULED',
-      preferredVisitDate: new Date('2026-10-02T10:00:00Z'),
-      notes: 'First visit scheduled for tomorrow morning.',
+      preferredVisitDate: todayDate,
+      scheduledDate: todayDate,
+      scheduledTime: '10:00 AM', // Scheduled for today!
+      notes: 'First visit scheduled for today morning.',
       visits: [],
     },
     {
@@ -278,8 +290,10 @@ async function main() {
       technicianId: techAnita.id,
       applianceType: 'Air Conditioner',
       problemDescription: 'Inverter AC tripping the main MCB breaker immediately upon turning on outdoor unit.',
-      status: 'IN_PROGRESS',
-      preferredVisitDate: new Date('2026-10-01T09:00:00Z'),
+      status: 'SCHEDULED',
+      preferredVisitDate: todayDate,
+      scheduledDate: todayDate,
+      scheduledTime: '02:30 PM', // Scheduled for today!
       notes: 'Electrician checked home wiring and confirmed wiring is intact.',
       visits: [
         {
@@ -301,11 +315,12 @@ async function main() {
       problemDescription: 'Front door latch broken, door cannot be locked and machine will not start cycle.',
       status: 'WAITING_FOR_PARTS',
       preferredVisitDate: new Date('2026-09-29T15:00:00Z'),
+      waitingForPartsSince: oneDayAgo, // Only 1 day ago -> NOT overdue (<3 days)
       notes: 'Door interlock switch handle plastic broken.',
       visits: [
         {
           technicianId: techRavi.id,
-          visitedAt: new Date('2026-09-29T15:20:00Z'),
+          visitedAt: oneDayAgo,
           diagnosis: 'Broken door lock mechanism and microswitch latch assembly.',
           workPerformed: 'Manually opened door to retrieve customer laundry. Inspected lock assembly.',
           componentsReplaced: null,
@@ -376,7 +391,17 @@ async function main() {
       status: 'CANCELLED',
       preferredVisitDate: new Date('2026-09-15T10:00:00Z'),
       notes: 'Customer had building maintenance clean filters instead and cancelled request.',
-      visits: [],
+      visits: [
+        {
+          technicianId: techVikram.id,
+          visitedAt: new Date('2026-09-15T11:00:00Z'),
+          diagnosis: 'Air blower wheel accumulated thick organic mold layer. Requires antimicrobial coil wash.',
+          workPerformed: 'Inspected indoor coil and blower with endoscope camera.',
+          componentsReplaced: null,
+          notes: 'Customer decided not to proceed with paid coil washing service.',
+          outcome: 'Customer opted to cancel further repairs.',
+        },
+      ],
     },
     {
       jobNumber: 'RF-1013',
@@ -419,6 +444,16 @@ async function main() {
           notes: 'Valve replaced, running test fill cycle.',
           outcome: 'Replaced inlet valve, verifying leak-free shutoff.',
         },
+        {
+          technicianId: techRavi.id,
+          visitedAt: new Date(),
+          diagnosis: 'Draft: Secondary inspection on drum vibration during fill',
+          workPerformed: null,
+          componentsReplaced: null,
+          notes: 'Saved draft in progress while waiting for water pressure gauge',
+          outcome: null,
+          isDraft: true, // Draft visit!
+        },
       ],
     },
   ];
@@ -432,7 +467,14 @@ async function main() {
         technicianId: j.technicianId,
         applianceType: j.applianceType,
         problemDescription: j.problemDescription,
-        preferredVisitDate: j.preferredVisitDate,
+        preferredVisitDate: j.preferredVisitDate || null,
+        scheduledDate: j.scheduledDate || null,
+        scheduledTime: j.scheduledTime || null,
+        waitingForPartsSince: j.waitingForPartsSince || null,
+        followUpDate: j.followUpDate || null,
+        followUpCompleted: j.followUpCompleted || false,
+        followUpCompletedAt: j.followUpCompletedAt || null,
+        followUpNotes: j.followUpNotes || null,
         status: j.status,
         notes: j.notes,
       },
@@ -445,10 +487,11 @@ async function main() {
           technicianId: v.technicianId,
           visitedAt: v.visitedAt,
           diagnosis: v.diagnosis,
-          workPerformed: v.workPerformed,
-          componentsReplaced: v.componentsReplaced,
-          notes: v.notes,
-          outcome: v.outcome,
+          workPerformed: v.workPerformed || null,
+          componentsReplaced: v.componentsReplaced || null,
+          notes: v.notes || null,
+          outcome: v.outcome || null,
+          isDraft: v.isDraft || false,
         },
       });
     }

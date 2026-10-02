@@ -6,6 +6,9 @@ import { listTechnicians } from '@/services/technician-service';
 import { JobDetailView } from './JobDetailView';
 import { Role } from '@prisma/client';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 interface JobDetailPageProps {
   params: Promise<{ id: string }>;
 }
