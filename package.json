@@ -19,7 +19,6 @@
     "test:e2e": "node scripts/run-e2e.mjs"
   },
   "dependencies": {
-    "@embedded-postgres/windows-x64": "^18.4.0-beta.17",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
     "embedded-postgres": "^18.4.0-beta.17",
